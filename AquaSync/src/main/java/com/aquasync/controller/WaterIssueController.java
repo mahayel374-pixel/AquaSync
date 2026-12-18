@@ -38,9 +38,7 @@ public class WaterIssueController {
         issue.setPriorityScore(score);
         issue.setPriority(waterIssueService.determinePriority(score));
 
-        return ResponseEntity.ok(
-                waterIssueRepository.save(issue)
-        );
+        return ResponseEntity.ok(waterIssueRepository.save(issue));
     }
 
     // 2. Get reporter history
@@ -145,6 +143,16 @@ public class WaterIssueController {
 
         return ResponseEntity.ok(
                 waterIssueService.getWaterIntelligence(issueId)
+        );
+    }
+
+    // 12. Fake report authenticity check
+    @GetMapping("/{issueId}/authenticity")
+    public ResponseEntity<Map<String, Object>> checkAuthenticity(
+            @PathVariable Long issueId) {
+
+        return ResponseEntity.ok(
+                waterIssueService.checkIssueAuthenticity(issueId)
         );
     }
 }

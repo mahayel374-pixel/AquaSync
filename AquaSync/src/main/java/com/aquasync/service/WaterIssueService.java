@@ -18,9 +18,11 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.HashMap;
 
 @Service
 @RequiredArgsConstructor
@@ -337,5 +339,81 @@ public class WaterIssueService {
         intelligence.put("actionAdvice", actionAdvice);
 
         return intelligence;
+    }
+
+    // 11. Rule-based fake report detection & verification
+    public Map<String, Object> checkIssueAuthenticity(Long issueId) {
+
+        WaterIssue issue = waterIssueRepository.findById(issueId)
+                .orElseThrow(() ->
+                        new RuntimeException("Issue not found: " + issueId));
+
+        int suspicionScore = 0;
+        List<String> reasons = new ArrayList<>();
+
+        if (Boolean.TRUE.equals(issue.getMarkedFake())) {
+            suspicionScore += 50;
+            reasons.add("Already flagged as suspected fake.");
+        }
+
+        if (!Boolean.TRUE.equals(issue.getDeclarationAccepted())) {
+            suspicionScore += 15;
+            reasons.add(
+                    "Reporter did not accept the authenticity declaration."
+            );
+        }
+
+        // Check repeated reports from the same reporter.
+        // Nearby reports are not treated as fake-report evidence.
+        if (issue.getReporter() != null && issue.getCreatedAt() != null) {
+
+            LocalDateTime windowStart =
+                    issue.getCreatedAt().minusMinutes(10);
+
+            long recentBySameUser = waterIssueRepository.findAll().stream()
+
+                    .filter(other ->
+                            other.getReporter() != null
+                            && other.getReporter().getId()
+                                    .equals(issue.getReporter().getId()))
+
+                    .filter(other ->
+                            other.getCreatedAt() != null
+                            && !other.getCreatedAt().isBefore(windowStart)
+                            && !other.getCreatedAt().isAfter(issue.getCreatedAt()))
+
+                    .count();
+
+            if (recentBySameUser >= 3) {
+                suspicionScore += 25;
+
+                reasons.add(
+                        "Reporter submitted " + recentBySameUser
+                        + " reports within 10 minutes, including this report."
+                );
+            }
+        }
+
+        suspicionScore = Math.min(suspicionScore, 100);
+
+        String riskLevel;
+
+        if (suspicionScore >= 60) {
+            riskLevel = "HIGH";
+        } else if (suspicionScore >= 30) {
+            riskLevel = "MEDIUM";
+        } else {
+            riskLevel = "LOW";
+        }
+
+        Map<String, Object> result = new HashMap<>();
+
+        result.put("issueId", issue.getId());
+        result.put("suspicionScore", suspicionScore);
+        result.put("riskLevel", riskLevel);
+        result.put("requiresManualReview", suspicionScore >= 30);
+        result.put("reasons", reasons);
+
+        return result;
     }
 }
