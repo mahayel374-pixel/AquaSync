@@ -56,7 +56,7 @@ public class JwtService {
         try {
             return extractAllClaims(token).getExpiration().after(new Date());
         } catch (Exception e) {
-        	e.printStackTrace();
+            e.printStackTrace();
             return false;
         }
     }
