@@ -3,6 +3,7 @@ package com.aquasync.service;
 import com.aquasync.entity.AffectedZone;
 import com.aquasync.entity.EstimatedSeverity;
 import com.aquasync.entity.IssueStatus;
+import com.aquasync.entity.Priority;
 import com.aquasync.entity.Role;
 import com.aquasync.entity.User;
 import com.aquasync.entity.WaterIssue;
@@ -37,6 +38,18 @@ public class WaterIssueService {
         int facilityScore = Boolean.TRUE.equals(nearCriticalFacility) ? 20 : 0;
 
         return severityScore + zoneScore + facilityScore;
+    }
+
+    public Priority determinePriority(int priorityScore) {
+        if (priorityScore >= 80) {
+            return Priority.CRITICAL;
+        } else if (priorityScore >= 60) {
+            return Priority.HIGH;
+        } else if (priorityScore >= 35) {
+            return Priority.MEDIUM;
+        } else {
+            return Priority.LOW;
+        }
     }
 
     public WaterIssue linkDuplicate(Long issueId, Long originalIssueId) {

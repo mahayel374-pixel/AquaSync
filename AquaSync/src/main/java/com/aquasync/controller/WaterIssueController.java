@@ -24,7 +24,8 @@ public class WaterIssueController {
     private final WaterIssueService waterIssueService;
 
     @PostMapping
-    public ResponseEntity<WaterIssue> createIssue(@RequestBody WaterIssue issue) {
+    public ResponseEntity<WaterIssue> createIssue(
+            @RequestBody WaterIssue issue) {
 
         int score = waterIssueService.calculatePriorityScore(
                 issue.getEstimatedSeverity(),
@@ -33,6 +34,7 @@ public class WaterIssueController {
         );
 
         issue.setPriorityScore(score);
+        issue.setPriority(waterIssueService.determinePriority(score));
 
         return ResponseEntity.ok(waterIssueRepository.save(issue));
     }
@@ -62,9 +64,9 @@ public class WaterIssueController {
 
         return ResponseEntity.ok(
                 waterIssueRepository
-                        .findByAddressContainingIgnoreCaseAndCategoryAndStatusOrderByPriorityScoreDesc(
-                                address, category, status
-                        )
+                .findByAddressContainingIgnoreCaseAndCategoryAndStatusOrderByPriorityScoreDesc(
+                        address, category, status
+                )
         );
     }
 
