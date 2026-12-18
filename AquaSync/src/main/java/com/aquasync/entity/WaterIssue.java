@@ -1,5 +1,6 @@
 package com.aquasync.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.persistence.*;
 import lombok.*;
 import java.math.BigDecimal;
@@ -19,6 +20,7 @@ public class WaterIssue {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "reporter_id", nullable = false)
+    @JsonIgnoreProperties({"hibernateLazyInitializer", "handler"})
     private User reporter;
 
     @Enumerated(EnumType.STRING)
@@ -52,6 +54,7 @@ public class WaterIssue {
     // Self-reference if marked as duplicate of a canonical issue
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "duplicate_of_id")
+    @JsonIgnoreProperties({"hibernateLazyInitializer", "handler"})
     private WaterIssue duplicateOf;
 
     @Builder.Default
