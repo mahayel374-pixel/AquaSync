@@ -4,6 +4,7 @@ package com.aquasync.controller;
 import com.aquasync.entity.IssueCategory;
 import com.aquasync.entity.IssueStatus;
 import com.aquasync.entity.WaterIssue;
+
 import com.aquasync.repository.WaterIssueRepository;
 import com.aquasync.service.WaterIssueService;
 
@@ -23,7 +24,7 @@ public class WaterIssueController {
     private final WaterIssueRepository waterIssueRepository;
     private final WaterIssueService waterIssueService;
 
-    // 1. Create a new water leakage report
+    // 1. Create a new water issue
     @PostMapping
     public ResponseEntity<WaterIssue> createIssue(
             @RequestBody WaterIssue issue) {
@@ -42,7 +43,7 @@ public class WaterIssueController {
         );
     }
 
-    // 2. Get reporter complaint history
+    // 2. Get reporter history
     @GetMapping("/reporter/{reporterId}")
     public ResponseEntity<List<WaterIssue>> getReporterHistory(
             @PathVariable Long reporterId) {
@@ -52,7 +53,7 @@ public class WaterIssueController {
         );
     }
 
-    // 3. Get all issues sorted by priority
+    // 3. Get all issues by priority
     @GetMapping("/coordinator/all")
     public ResponseEntity<List<WaterIssue>> getAllIssuesByPriority() {
 
@@ -70,13 +71,13 @@ public class WaterIssueController {
 
         return ResponseEntity.ok(
                 waterIssueRepository
-                .findByAddressContainingIgnoreCaseAndCategoryAndStatusOrderByPriorityScoreDesc(
-                        address, category, status
-                )
+                        .findByAddressContainingIgnoreCaseAndCategoryAndStatusOrderByPriorityScoreDesc(
+                                address, category, status
+                        )
         );
     }
 
-    // 5. Mark duplicate reports
+    // 5. Mark duplicate
     @PutMapping("/{issueId}/duplicate/{originalIssueId}")
     public ResponseEntity<WaterIssue> markDuplicate(
             @PathVariable Long issueId,
@@ -87,7 +88,7 @@ public class WaterIssueController {
         );
     }
 
-    // 6. Flag fake reports
+    // 6. Flag fake report
     @PutMapping("/{issueId}/mark-fake")
     public ResponseEntity<WaterIssue> markFake(
             @PathVariable Long issueId) {
@@ -97,7 +98,7 @@ public class WaterIssueController {
         );
     }
 
-    // 7. Get technician statistics
+    // 7. Technician statistics
     @GetMapping("/technicians/{technicianId}/stats")
     public ResponseEntity<Map<String, Object>> getTechnicianStats(
             @PathVariable Long technicianId) {
@@ -107,7 +108,7 @@ public class WaterIssueController {
         );
     }
 
-    // 8. Get all technicians for coordinator
+    // 8. Get all technicians
     @GetMapping("/coordinator/technicians")
     public ResponseEntity<List<Map<String, Object>>> getAllTechnicians() {
 
@@ -116,7 +117,7 @@ public class WaterIssueController {
         );
     }
 
-    // 9. Get map pins for GeoTrack
+    // 9. Get map pins
     @GetMapping("/map")
     public ResponseEntity<List<Map<String, Object>>> getMapPins() {
 
@@ -125,7 +126,7 @@ public class WaterIssueController {
         );
     }
 
-    // 10. Find nearby leakage reports
+    // 10. Find nearby issues
     @GetMapping("/nearby")
     public ResponseEntity<List<WaterIssue>> getNearbyIssues(
             @RequestParam double lat,
@@ -134,6 +135,16 @@ public class WaterIssueController {
 
         return ResponseEntity.ok(
                 waterIssueService.findNearbyIssues(lat, lng, radiusMeters)
+        );
+    }
+
+    // 11. Water issue intelligence
+    @GetMapping("/{issueId}/intelligence")
+    public ResponseEntity<Map<String, Object>> getWaterIntelligence(
+            @PathVariable Long issueId) {
+
+        return ResponseEntity.ok(
+                waterIssueService.getWaterIntelligence(issueId)
         );
     }
 }

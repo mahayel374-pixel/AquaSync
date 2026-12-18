@@ -38,7 +38,6 @@ public class WaterIssueService {
 
         int severityScore = switch (
                 severity != null ? severity : EstimatedSeverity.MINOR) {
-
             case MAJOR -> 50;
             case MODERATE -> 30;
             case MINOR -> 10;
@@ -49,8 +48,8 @@ public class WaterIssueService {
 
         int zoneScore = Math.min(peopleBaseline / 5, 30);
 
-        int facilityScore = Boolean.TRUE.equals(nearCriticalFacility)
-                ? 20 : 0;
+        int facilityScore =
+                Boolean.TRUE.equals(nearCriticalFacility) ? 20 : 0;
 
         return severityScore + zoneScore + facilityScore;
     }
@@ -85,7 +84,8 @@ public class WaterIssueService {
 
         WaterIssue original = waterIssueRepository.findById(originalIssueId)
                 .orElseThrow(() ->
-                        new RuntimeException("Original issue not found: " + originalIssueId));
+                        new RuntimeException(
+                                "Original issue not found: " + originalIssueId));
 
         issue.setDuplicateOf(original);
         issue.setStatus(IssueStatus.DUPLICATE);
@@ -102,7 +102,7 @@ public class WaterIssueService {
                         new RuntimeException("Issue not found: " + issueId));
 
         // Flag the report for coordinator review.
-        // Do not automatically freeze the reporter's account.
+        // This does not automatically freeze the reporter's account.
         issue.setMarkedFake(true);
 
         return waterIssueRepository.save(issue);
@@ -161,8 +161,10 @@ public class WaterIssueService {
             technician.put("id", tech.getId());
             technician.put("name", tech.getName());
             technician.put("email", tech.getEmail());
+
             technician.put("status",
                     isAvailable ? "AVAILABLE" : "BUSY");
+
             technician.put("isAvailable", isAvailable);
             technician.put("pending", stats.get("pending"));
             technician.put("totalResolved", stats.get("totalResolved"));
@@ -176,29 +178,37 @@ public class WaterIssueService {
     public List<Map<String, Object>> getMapPins() {
 
         return waterIssueRepository.findAll().stream()
+
                 .filter(issue ->
                         issue.getLatitude() != null &&
                         issue.getLongitude() != null)
+
                 .map(issue -> {
 
                     Map<String, Object> pin = new HashMap<>();
 
                     pin.put("id", issue.getId());
+
                     pin.put("category",
                             issue.getCategory() != null
                                     ? issue.getCategory().name() : null);
+
                     pin.put("latitude", issue.getLatitude());
                     pin.put("longitude", issue.getLongitude());
+
                     pin.put("priority",
                             issue.getPriority() != null
                                     ? issue.getPriority().name() : "MEDIUM");
+
                     pin.put("status",
                             issue.getStatus() != null
                                     ? issue.getStatus().name() : null);
+
                     pin.put("address", issue.getAddress());
 
                     return pin;
                 })
+
                 .toList();
     }
 
@@ -250,5 +260,82 @@ public class WaterIssueService {
         );
 
         return R * c;
+    }
+
+    // 10. Rule-based smart water intelligence
+    public Map<String, Object> getWaterIntelligence(Long issueId) {
+
+        WaterIssue issue = waterIssueRepository.findById(issueId)
+                .orElseThrow(() ->
+                        new RuntimeException("Issue not found: " + issueId));
+
+        int baseLitersPerHour = switch (
+                issue.getEstimatedSeverity() != null
+                        ? issue.getEstimatedSeverity()
+                        : EstimatedSeverity.MINOR) {
+
+            case MAJOR -> 500;
+            case MODERATE -> 200;
+            case MINOR -> 50;
+        };
+
+        double categoryMultiplier = 1.0;
+
+        if (issue.getCategory() != null) {
+            categoryMultiplier = switch (issue.getCategory()) {
+                case BURST_PIPE -> 1.5;
+                case OVERFLOW -> 1.2;
+                default -> 1.0;
+            };
+        }
+
+        int estimatedLitersPerHour =
+                (int) Math.round(
+                        baseLitersPerHour * categoryMultiplier
+                );
+
+        int estimatedDailyLossLiters =
+                estimatedLitersPerHour * 24;
+
+        String recommendedSla = switch (
+                issue.getPriority() != null
+                        ? issue.getPriority()
+                        : Priority.MEDIUM) {
+
+            case CRITICAL -> "2 hours";
+            case HIGH -> "6 hours";
+            case MEDIUM -> "24 hours";
+            case LOW -> "48 hours";
+        };
+
+        String actionAdvice =
+                Boolean.TRUE.equals(issue.getNearCriticalFacility())
+                        ? "Dispatch nearest technician immediately (near critical facility)."
+                        : "Assign to next available technician based on priority queue.";
+
+        Map<String, Object> intelligence = new HashMap<>();
+
+        intelligence.put("issueId", issue.getId());
+
+        intelligence.put(
+                "priority",
+                issue.getPriority() != null
+                        ? issue.getPriority().name() : "MEDIUM"
+        );
+
+        intelligence.put(
+                "estimatedLitersPerHour",
+                estimatedLitersPerHour
+        );
+
+        intelligence.put(
+                "estimatedDailyLossLiters",
+                estimatedDailyLossLiters
+        );
+
+        intelligence.put("recommendedSla", recommendedSla);
+        intelligence.put("actionAdvice", actionAdvice);
+
+        return intelligence;
     }
 }
