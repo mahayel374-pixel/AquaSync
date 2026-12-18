@@ -13,4 +13,9 @@ public interface WaterIssueRepository extends JpaRepository<WaterIssue, Long> {
     Page<WaterIssue> findByStatus(IssueStatus status, Pageable pageable);
     Page<WaterIssue> findByCategory(IssueCategory category, Pageable pageable);
     List<WaterIssue> findByStatusNotAndCategory(IssueStatus status, IssueCategory category);
+
+    List<WaterIssue> findByReporterIdOrderByCreatedAtDesc(Long reporterId);
+    List<WaterIssue> findAllByOrderByPriorityScoreDesc();
+    List<WaterIssue> findByAddressContainingIgnoreCaseAndCategoryAndStatusOrderByPriorityScoreDesc(
+            String address, IssueCategory category, IssueStatus status);
 }
