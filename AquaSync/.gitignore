@@ -31,4 +31,7 @@ build/
 
 ### VS Code ###
 .vscode/
+
+### Uploaded test files ###
+uploads/
 src/main/resources/application.properties 
