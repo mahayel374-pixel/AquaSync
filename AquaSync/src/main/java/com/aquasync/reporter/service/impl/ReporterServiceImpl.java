@@ -59,6 +59,7 @@ public class ReporterServiceImpl implements ReporterService {
                 .longitude(request.getLongitude())
                 .address(request.getAddress())
                 .affectedFacility(request.getAffectedFacility())
+                .affectedCount(request.getAffectedCount() != null ? request.getAffectedCount() : 1)
                 .priority(finalPriority)
                 .status(IssueStatus.OPEN)
                 .observedAt(request.getObservedAt() != null ? request.getObservedAt() : LocalDateTime.now())
@@ -102,17 +103,13 @@ public class ReporterServiceImpl implements ReporterService {
         }
 
         try {
-            // 1. Extract GPS coordinates & timestamp from photo EXIF metadata
+            // 1. Extract GPS coordinates from photo EXIF metadata
             PhotoMetaData meta = ExifUtils.extractMetadata(file);
             boolean updatedFromExif = false;
 
             if (meta.getLatitude() != null && meta.getLongitude() != null) {
                 issue.setLatitude(meta.getLatitude());
                 issue.setLongitude(meta.getLongitude());
-                updatedFromExif = true;
-            }
-            if (meta.getObservedAt() != null) {
-                issue.setObservedAt(meta.getObservedAt());
                 updatedFromExif = true;
             }
 
