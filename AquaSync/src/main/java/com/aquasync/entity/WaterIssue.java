@@ -1,5 +1,6 @@
 package com.aquasync.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.persistence.*;
 import lombok.*;
 import java.math.BigDecimal;
@@ -19,6 +20,7 @@ public class WaterIssue {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "reporter_id", nullable = false)
+    @JsonIgnoreProperties({"hibernateLazyInitializer", "handler"})
     private User reporter;
 
     @Enumerated(EnumType.STRING)
@@ -52,14 +54,34 @@ public class WaterIssue {
     // Self-reference if marked as duplicate of a canonical issue
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "duplicate_of_id")
+    @JsonIgnoreProperties({"hibernateLazyInitializer", "handler"})
     private WaterIssue duplicateOf;
 
+    @Builder.Default
     private Integer affectedCount = 1;
+
+    @Builder.Default
     private Integer reopenCount = 0;
 
     private LocalDateTime observedAt;
+    private LocalDateTime photoCapturedAt;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
+
+    @Enumerated(EnumType.STRING)
+    private EstimatedSeverity estimatedSeverity;
+
+    @Enumerated(EnumType.STRING)
+    private AffectedZone affectedZone;
+
+    private Boolean nearCriticalFacility;
+    private String criticalFacilityType;
+
+    @Builder.Default
+    private Boolean declarationAccepted = false;
+
+    @Builder.Default
+    private Boolean markedFake = false;
 
     @PrePersist
     protected void onCreate() {
@@ -69,6 +91,8 @@ public class WaterIssue {
         if (this.priority == null) this.priority = Priority.MEDIUM;
         if (this.affectedCount == null) this.affectedCount = 1;
         if (this.reopenCount == null) this.reopenCount = 0;
+        if (this.declarationAccepted == null) this.declarationAccepted = false;
+        if (this.markedFake == null) this.markedFake = false;
     }
 
     @PreUpdate

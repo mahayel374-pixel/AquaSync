@@ -34,3 +34,4 @@ build/
 
 ### Uploaded test files ###
 uploads/
+src/main/resources/application.properties 

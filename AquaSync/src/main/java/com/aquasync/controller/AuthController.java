@@ -62,6 +62,12 @@ public class AuthController {
                     .body(Map.of("error", "Invalid email or password"));
         }
 
+        if (Boolean.TRUE.equals(user.getAccountFrozen())) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(Map.of("error", "Account is frozen: " +
+                            (user.getFreezeReason() != null ? user.getFreezeReason() : "Fake report penalty")));
+        }
+
         String token = jwtService.generateToken(user);
 
         return ResponseEntity.ok(
