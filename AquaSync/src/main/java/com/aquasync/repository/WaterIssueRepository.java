@@ -35,4 +35,9 @@ public interface WaterIssueRepository extends JpaRepository<WaterIssue, Long> {
             @Param("location") String location,
             @Param("excludedStatus") IssueStatus excludedStatus
     );
+
+    List<WaterIssue> findByReporterIdOrderByCreatedAtDesc(Long reporterId);
+    List<WaterIssue> findAllByOrderByPriorityScoreDesc();
+    List<WaterIssue> findByAddressContainingIgnoreCaseAndCategoryAndStatusOrderByPriorityScoreDesc(
+            String address, IssueCategory category, IssueStatus status);
 }

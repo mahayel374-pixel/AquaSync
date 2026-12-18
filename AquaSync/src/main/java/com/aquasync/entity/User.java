@@ -31,10 +31,20 @@ public class User {
     @Column(nullable = false)
     private Role role;
 
+    @Builder.Default
+    private Integer penaltyCount = 0;
+
+    @Builder.Default
+    private Boolean accountFrozen = false;
+
+    private String freezeReason;
+
     private LocalDateTime createdAt;
 
     @PrePersist
     protected void onCreate() {
         this.createdAt = LocalDateTime.now();
+        if (this.penaltyCount == null) this.penaltyCount = 0;
+        if (this.accountFrozen == null) this.accountFrozen = false;
     }
 }

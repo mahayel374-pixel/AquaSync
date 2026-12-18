@@ -5,5 +5,6 @@ public enum IssueCategory {
     OVERFLOWING_TANK,
     DAMAGED_PIPE,
     LEAKING_TAP,
-    OTHER
+    OVERFLOW,
+    OTHER,
 }
