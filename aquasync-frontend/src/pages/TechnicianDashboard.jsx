@@ -14,6 +14,7 @@ import {
   Gauge,
   CalendarClock,
   Waves,
+  LogOut,
 } from 'lucide-react';
 
 // Change this to the technician ID you want to view (default: 1)
@@ -27,6 +28,12 @@ export default function TechnicianDashboard() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
+
+  const handleLogout = () => {
+    localStorage.removeItem('token');
+    localStorage.removeItem('user');
+    window.location.href = '/login';
+  };
 
   const fetchDashboard = async (isManualRefresh = false) => {
     if (isManualRefresh) setRefreshing(true);
@@ -135,6 +142,10 @@ export default function TechnicianDashboard() {
                 }}
               />
               {refreshing ? 'Syncing...' : 'Refresh'}
+            </button>
+            <button onClick={handleLogout} style={styles.logoutBtn}>
+              <LogOut size={15} />
+              Logout
             </button>
           </div>
         </div>
@@ -464,6 +475,20 @@ const styles = {
     fontWeight: 600,
     cursor: 'pointer',
     boxShadow: '0 2px 6px rgba(2, 132, 199, 0.35)',
+  },
+  logoutBtn: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: '0.4rem',
+    padding: '0.45rem 0.9rem',
+    borderRadius: '8px',
+    border: '1px solid rgba(248, 113, 113, 0.45)',
+    backgroundColor: 'rgba(220, 38, 38, 0.85)',
+    color: '#ffffff',
+    fontSize: '0.82rem',
+    fontWeight: 600,
+    cursor: 'pointer',
+    boxShadow: '0 2px 6px rgba(220, 38, 38, 0.3)',
   },
   main: {
     maxWidth: '1200px',
