@@ -1,7 +1,7 @@
 import { useState } from "react";
-import api from "../api/axiosConfig";
+import api from "../api/axiosClient";
 
-function Login({ onLoginSuccess }) {
+function LoginPage({ onLoginSuccess }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -16,18 +16,14 @@ function Login({ onLoginSuccess }) {
       const response = await api.post("/api/auth/login", { email, password });
       const { token, userId, name, role } = response.data;
 
-      if (role !== "COORDINATOR") {
-        setError("Access denied. Only Coordinators can sign in here.");
-        setLoading(false);
-        return;
-      }
-
       localStorage.setItem("token", token);
       localStorage.setItem("user", JSON.stringify({ userId, name, email, role }));
       onLoginSuccess({ userId, name, email, role });
     } catch (err) {
       setError(
-        err.response?.data?.error || "Login failed. Check your backend and credentials."
+        err.response?.data?.error ||
+          err.response?.data?.message ||
+          "Login failed. Check your backend and credentials."
       );
     } finally {
       setLoading(false);
@@ -36,8 +32,10 @@ function Login({ onLoginSuccess }) {
 
   return (
     <div style={{ maxWidth: "400px", margin: "80px auto", padding: "24px", border: "1px solid #ddd", borderRadius: "8px", fontFamily: "sans-serif" }}>
-      <h2 style={{ marginBottom: "8px" }}>AquaSync Coordinator</h2>
-      <p style={{ color: "#555", marginBottom: "20px" }}>Sign in to manage water issues.</p>
+      <h2 style={{ marginBottom: "8px" }}>AquaSync</h2>
+      <p style={{ color: "#555", marginBottom: "20px" }}>
+        Sign in to access your Reporter, Coordinator, or Technician dashboard.
+      </p>
 
       {error && (
         <div style={{ background: "#ffe6e6", color: "#b30000", padding: "10px", borderRadius: "4px", marginBottom: "14px" }}>
@@ -80,4 +78,4 @@ function Login({ onLoginSuccess }) {
   );
 }
 
-export default Login;
+export default LoginPage;

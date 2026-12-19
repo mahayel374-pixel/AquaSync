@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import axiosClient from '../api/axiosClient';
+import ProfileMenu from '../components/ProfileMenu';
 import {
   Droplets,
   CheckCircle2,
@@ -8,7 +9,6 @@ import {
   MapPin,
   Sparkles,
   RefreshCw,
-  ShieldCheck,
   X,
   Gauge,
   CalendarClock,
@@ -18,12 +18,14 @@ import {
   Send,
 } from 'lucide-react';
 
-// Change this to the technician ID you want to view (default: 1)
-const TECHNICIAN_ID = 1;
+export default function TechnicianDashboard({ user, onLogout }) {
+  const technicianId = user?.userId || user?.id || 1;
+  const technicianName = user?.name || `Technician #${technicianId}`;
 
-export default function TechnicianDashboard() {
   const [stats, setStats] = useState(null);
   const [issues, setIssues] = useState([]);
+  const [search, setSearch] = useState('');
+  const [hoveredRow, setHoveredRow] = useState(null);
   const [selectedIntel, setSelectedIntel] = useState(null);
   const [intelLoadingId, setIntelLoadingId] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -37,25 +39,36 @@ export default function TechnicianDashboard() {
   const [submitError, setSubmitError] = useState('');
 
   const handleLogout = () => {
-    localStorage.removeItem('token');
-    localStorage.removeItem('user');
-    window.location.href = '/login';
+    if (onLogout) {
+      onLogout();
+    } else {
+      localStorage.removeItem('token');
+      localStorage.removeItem('user');
+      window.location.href = '/login';
+    }
   };
 
   const fetchDashboard = async (isManualRefresh = false) => {
     if (isManualRefresh) setRefreshing(true);
     try {
       const [statsRes, issuesRes] = await Promise.all([
-        axiosClient.get(`/issues/technicians/${TECHNICIAN_ID}/stats`),
-        axiosClient.get('/issues/coordinator/all'),
+        axiosClient.get(`/api/issues/technicians/${technicianId}/stats`).catch(() => ({ data: null })),
+        axiosClient.get('/api/coordinator/issues'),
       ]);
-      setStats(statsRes.data);
-      const myIssues = issuesRes.data.filter(
+      const allIssues = Array.isArray(issuesRes.data) ? issuesRes.data : [];
+      const myIssues = allIssues.filter(
         (issue) =>
-          issue.assignedTechnicianId === TECHNICIAN_ID ||
-          issue.technician?.id === TECHNICIAN_ID
+          issue.assignedTechnicianId === technicianId ||
+          issue.technician?.id === technicianId
       );
       setIssues(myIssues);
+      setStats(
+        statsRes.data || {
+          totalAssigned: myIssues.length,
+          pending: myIssues.filter((i) => i.status !== 'RESOLVED').length,
+          totalResolved: myIssues.filter((i) => i.status === 'RESOLVED').length,
+        }
+      );
     } catch (err) {
       console.error('Dashboard fetch error:', err);
     } finally {
@@ -66,12 +79,12 @@ export default function TechnicianDashboard() {
 
   useEffect(() => {
     fetchDashboard();
-  }, []);
+  }, [technicianId]);
 
   const handleViewIntelligence = async (issueId) => {
     setIntelLoadingId(issueId);
     try {
-      const res = await axiosClient.get(`/issues/${issueId}/intelligence`);
+      const res = await axiosClient.get(`/api/issues/${issueId}/intelligence`);
       setSelectedIntel(res.data);
     } catch {
       setSelectedIntel({ error: 'Unable to fetch water intelligence for this issue.' });
@@ -171,10 +184,11 @@ export default function TechnicianDashboard() {
           </div>
 
           <div style={styles.navRight}>
-            <div style={styles.techPill}>
-              <ShieldCheck size={15} color="#38bdf8" />
-              <span>Technician #{TECHNICIAN_ID}</span>
-            </div>
+            <span style={styles.livePill}>
+              <span style={styles.liveDot} />
+              Live · Synced
+            </span>
+            <ProfileMenu user={user} />
             <button
               onClick={() => fetchDashboard(true)}
               disabled={refreshing}
@@ -315,18 +329,36 @@ export default function TechnicianDashboard() {
               <h3 style={styles.sectionTitle}>Assigned Water Issues</h3>
               <p style={styles.sectionSub}>Prioritized queue based on severity and impact</p>
             </div>
-            <span style={styles.countBadge}>{issues.length} {issues.length === 1 ? 'Issue' : 'Issues'}</span>
+
+            <div style={styles.tableControls}>
+              <div style={styles.searchWrap}>
+                <Search size={15} color="#64748b" />
+                <input
+                  type="text"
+                  placeholder="Search ID, category, location..."
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  style={styles.searchInput}
+                />
+              </div>
+              <span style={styles.countBadge}>
+                {filteredIssues.length} {filteredIssues.length === 1 ? 'Issue' : 'Issues'}
+              </span>
+            </div>
           </div>
 
-          {issues.length === 0 ? (
+          {filteredIssues.length === 0 ? (
             <div style={styles.emptyState}>
               <div style={styles.emptyIconWrap}>
                 <Droplets size={32} color="#94a3b8" />
               </div>
-              <h4 style={styles.emptyTitle}>All caught up!</h4>
+              <h4 style={styles.emptyTitle}>
+                {search ? 'No matching issues' : 'All caught up!'}
+              </h4>
               <p style={styles.emptyText}>
-                No water issues are currently assigned to Technician #{TECHNICIAN_ID}.
-                New assignments from the coordinator will appear here automatically.
+                {search
+                  ? 'No assigned water issues match your search.'
+                  : `No water issues are currently assigned to ${technicianName}. New assignments from the coordinator will appear here automatically.`}
               </p>
             </div>
           ) : (
@@ -344,14 +376,23 @@ export default function TechnicianDashboard() {
                   </tr>
                 </thead>
                 <tbody>
-                  {issues.map((issue) => {
+                  {filteredIssues.map((issue) => {
                     const pStyle = getPriorityStyle(issue.priority);
                     const sStyle = getStatusStyle(issue.status);
                     const isFinished =
                       issue.status === 'COMPLETED' || issue.status === 'RESOLVED';
 
                     return (
-                      <tr key={issue.id} style={styles.tr}>
+                      <tr
+                        key={issue.id}
+                        onMouseEnter={() => setHoveredRow(issue.id)}
+                        onMouseLeave={() => setHoveredRow(null)}
+                        style={{
+                          ...styles.tr,
+                          backgroundColor: hoveredRow === issue.id ? '#f8fafc' : '#ffffff',
+                          transition: 'background-color 0.15s ease',
+                        }}
+                      >
                         <td style={{ ...styles.td, fontWeight: 700, color: '#0f172a' }}>
                           #{issue.id}
                         </td>
@@ -535,6 +576,8 @@ const styles = {
     display: 'flex',
     justifyContent: 'space-between',
     alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: '0.75rem',
   },
   brand: {
     display: 'flex',
@@ -570,18 +613,25 @@ const styles = {
     display: 'flex',
     alignItems: 'center',
     gap: '0.75rem',
+    flexWrap: 'wrap',
   },
-  techPill: {
+  livePill: {
     display: 'inline-flex',
     alignItems: 'center',
-    gap: '0.4rem',
-    padding: '0.4rem 0.85rem',
-    borderRadius: '999px',
-    backgroundColor: 'rgba(255, 255, 255, 0.1)',
-    border: '1px solid rgba(255, 255, 255, 0.18)',
-    color: '#f8fafc',
-    fontSize: '0.82rem',
+    gap: '6px',
+    fontSize: '0.76rem',
     fontWeight: 600,
+    color: '#d1fae5',
+    backgroundColor: 'rgba(16, 185, 129, 0.14)',
+    border: '1px solid rgba(16, 185, 129, 0.35)',
+    padding: '5px 10px',
+    borderRadius: '999px',
+  },
+  liveDot: {
+    width: '7px',
+    height: '7px',
+    borderRadius: '50%',
+    backgroundColor: '#34d399',
   },
   refreshBtn: {
     display: 'inline-flex',
@@ -633,6 +683,7 @@ const styles = {
   successBox: {
     display: 'flex',
     alignItems: 'center',
+    justifyContent: 'space-between',
     gap: '0.6rem',
     backgroundColor: '#ecfdf5',
     border: '1px solid #a7f3d0',
@@ -642,6 +693,14 @@ const styles = {
     marginBottom: '1.5rem',
     fontSize: '0.9rem',
     fontWeight: 600,
+  },
+  alertClose: {
+    background: 'transparent',
+    border: 'none',
+    color: 'inherit',
+    cursor: 'pointer',
+    display: 'flex',
+    padding: '2px',
   },
   statsGrid: {
     display: 'grid',
@@ -774,7 +833,33 @@ const styles = {
     display: 'flex',
     justifyContent: 'space-between',
     alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: '0.75rem',
     marginBottom: '1.25rem',
+  },
+  tableControls: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '0.75rem',
+    flexWrap: 'wrap',
+  },
+  searchWrap: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '6px',
+    backgroundColor: '#f8fafc',
+    border: '1px solid #cbd5e1',
+    borderRadius: '8px',
+    padding: '6px 10px',
+    minWidth: '220px',
+  },
+  searchInput: {
+    border: 'none',
+    outline: 'none',
+    background: 'transparent',
+    fontSize: '0.85rem',
+    color: '#0f172a',
+    width: '100%',
   },
   sectionTitle: {
     margin: 0,
