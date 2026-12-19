@@ -86,23 +86,13 @@ public class CoordinatorService {
     }
 
     /**
-     * Calculate and store priorityScore and priority from
-     * estimatedSeverity (1-5), estimatedAffectedPeople, and criticalFacility.
+     * Keeps the existing priorityScore and priority fixed.
+     * Priority only increases (+5, capped at 100) when a duplicate is linked via markAsDuplicate.
      */
     @Transactional
     public WaterIssue calculateAndUpdatePriority(Long issueId, PriorityCalculationRequest request) {
-        WaterIssue issue = waterIssueRepository.findById(issueId)
+        return waterIssueRepository.findById(issueId)
                 .orElseThrow(() -> new RuntimeException("Water issue not found: " + issueId));
-
-        int severity = request.getEstimatedSeverity() != null ? request.getEstimatedSeverity() : 1;
-        int affectedPeople = request.getEstimatedAffectedPeople() != null ? request.getEstimatedAffectedPeople() : 0;
-        boolean criticalFacility = Boolean.TRUE.equals(request.getCriticalFacility());
-
-        int score = computePriorityScore(severity, affectedPeople, criticalFacility, issue.getAffectedCount());
-        issue.setPriorityScore(score);
-        issue.setPriority(mapScoreToPriority(score));
-
-        return waterIssueRepository.save(issue);
     }
 
     @Transactional
@@ -192,30 +182,6 @@ public class CoordinatorService {
         if (!linkedDuplicates.isEmpty()) {
             waterIssueRepository.saveAll(linkedDuplicates);
         }
-    }
-
-    private int computePriorityScore(int severity, int affectedPeople, boolean criticalFacility, Integer affectedCount) {
-        int clampedSeverity = Math.max(1, Math.min(5, severity));
-        int severityPoints = clampedSeverity * 9;
-
-        int peoplePoints;
-        if (affectedPeople >= 500) {
-            peoplePoints = 30;
-        } else if (affectedPeople >= 200) {
-            peoplePoints = 24;
-        } else if (affectedPeople >= 50) {
-            peoplePoints = 18;
-        } else if (affectedPeople >= 10) {
-            peoplePoints = 10;
-        } else {
-            peoplePoints = 4;
-        }
-
-        int facilityPoints = criticalFacility ? 20 : 0;
-        int extraReports = (affectedCount != null && affectedCount > 1) ? (affectedCount - 1) : 0;
-        int duplicateBonus = extraReports * 5;
-
-        return Math.min(100, severityPoints + peoplePoints + facilityPoints + duplicateBonus);
     }
 
     private Priority mapScoreToPriority(int score) {
