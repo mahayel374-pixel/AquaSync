@@ -26,6 +26,7 @@ public class CoordinatorController {
     private final CoordinatorService coordinatorService;
 
     @GetMapping("/issues")
+    @PreAuthorize("hasAnyRole('COORDINATOR', 'TECHNICIAN')")
     public ResponseEntity<List<WaterIssue>> getAllIssues(
             @RequestParam(required = false) IssueStatus status) {
         return ResponseEntity.ok(coordinatorService.getAllIssues(status));

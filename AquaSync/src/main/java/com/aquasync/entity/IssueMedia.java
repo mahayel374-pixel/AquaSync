@@ -20,7 +20,7 @@ public class IssueMedia {
     @JoinColumn(name = "issue_id", nullable = false)
     private WaterIssue issue;
 
-    @Column(nullable = false)
+    @Column(name = "file_url", nullable = false, columnDefinition = "LONGTEXT")
     private String fileUrl;
 
     private String mediaType; // e.g., BEFORE_PHOTO, AFTER_PHOTO

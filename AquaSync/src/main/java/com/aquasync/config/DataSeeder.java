@@ -17,10 +17,9 @@ public class DataSeeder implements CommandLineRunner {
 
     @Override
     public void run(String... args) {
-        seedUser("Mahi Reporter", "reporter@aquasync.com", "pass123", Role.REPORTER);
-        seedUser("Alex Coordinator", "coordinator@aquasync.com", "pass123", Role.COORDINATOR);
-        seedUser("Ravi Tech", "tech1@aquasync.com", "pass123", Role.TECHNICIAN);
-        seedUser("Kiran Tech", "tech2@aquasync.com", "pass123", Role.TECHNICIAN);
+        // Keep only the single bootstrap Admin account so you can create
+        // real Coordinators and Technicians live from the Admin Dashboard.
+        seedUser("System Admin", "admin@aquasync.com", "pass123", Role.ADMIN);
     }
 
     private void seedUser(String name, String email, String rawPassword, Role role) {
@@ -32,7 +31,7 @@ public class DataSeeder implements CommandLineRunner {
                     .role(role)
                     .build();
             userRepository.save(user);
-            System.out.println("Seeded user: " + email + " (" + role + ")");
+            System.out.println("Seeded bootstrap user: " + email + " (" + role + ")");
         }
     }
 }
