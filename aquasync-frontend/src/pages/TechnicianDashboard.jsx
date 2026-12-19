@@ -6,7 +6,6 @@ import {
   Clock,
   ClipboardList,
   MapPin,
-  AlertTriangle,
   Sparkles,
   RefreshCw,
   ShieldCheck,
@@ -15,6 +14,8 @@ import {
   CalendarClock,
   Waves,
   LogOut,
+  MessageSquarePlus,
+  Send,
 } from 'lucide-react';
 
 // Change this to the technician ID you want to view (default: 1)
@@ -27,7 +28,13 @@ export default function TechnicianDashboard() {
   const [intelLoadingId, setIntelLoadingId] = useState(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState('');
+
+  // Comment / work completion modal state
+  const [selectedIssueForUpdate, setSelectedIssueForUpdate] = useState(null);
+  const [repairNotes, setRepairNotes] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [submitSuccess, setSubmitSuccess] = useState('');
+  const [submitError, setSubmitError] = useState('');
 
   const handleLogout = () => {
     localStorage.removeItem('token');
@@ -37,7 +44,6 @@ export default function TechnicianDashboard() {
 
   const fetchDashboard = async (isManualRefresh = false) => {
     if (isManualRefresh) setRefreshing(true);
-    setError('');
     try {
       const [statsRes, issuesRes] = await Promise.all([
         axiosClient.get(`/issues/technicians/${TECHNICIAN_ID}/stats`),
@@ -51,7 +57,7 @@ export default function TechnicianDashboard() {
       );
       setIssues(myIssues);
     } catch (err) {
-      setError('Could not connect to AquaSync backend (port 8080). Make sure Spring Boot is running.');
+      console.error('Dashboard fetch error:', err);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -74,6 +80,44 @@ export default function TechnicianDashboard() {
     }
   };
 
+  const openUpdateModal = (issue) => {
+    setSelectedIssueForUpdate(issue);
+    setRepairNotes('');
+    setSubmitError('');
+  };
+
+  const closeUpdateModal = () => {
+    setSelectedIssueForUpdate(null);
+    setRepairNotes('');
+    setSubmitError('');
+  };
+
+  const handleSubmitUpdate = async (e) => {
+    e.preventDefault();
+    if (!repairNotes.trim()) {
+      setSubmitError('Please write a comment about whether the work is done or not.');
+      return;
+    }
+
+    const workOrderId = selectedIssueForUpdate.workOrderId || selectedIssueForUpdate.id;
+    setSubmitting(true);
+    setSubmitError('');
+    try {
+      await axiosClient.post(`/technician/work-orders/${workOrderId}/resolve`, {
+        repairNotes: repairNotes.trim(),
+        evidenceUrl: '',
+      });
+      setSubmitSuccess(`Work update for Issue #${selectedIssueForUpdate.id} sent to the Coordinator!`);
+      closeUpdateModal();
+      fetchDashboard(true);
+      setTimeout(() => setSubmitSuccess(''), 5000);
+    } catch (err) {
+      setSubmitError('Failed to send update to coordinator. Please try again.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const getPriorityStyle = (priority) => {
     switch (priority) {
       case 'CRITICAL':
@@ -91,6 +135,8 @@ export default function TechnicianDashboard() {
     switch (status) {
       case 'RESOLVED':
         return { bg: '#ecfdf5', color: '#059669' };
+      case 'COMPLETED':
+        return { bg: '#e0f2fe', color: '#0369a1' };
       case 'IN_PROGRESS':
         return { bg: '#eff6ff', color: '#2563eb' };
       default:
@@ -162,10 +208,10 @@ export default function TechnicianDashboard() {
           </div>
         </section>
 
-        {error && (
-          <div style={styles.errorBox}>
-            <AlertTriangle size={18} />
-            <span>{error}</span>
+        {submitSuccess && (
+          <div style={styles.successBox}>
+            <CheckCircle2 size={18} />
+            <span>{submitSuccess}</span>
           </div>
         )}
 
@@ -301,6 +347,9 @@ export default function TechnicianDashboard() {
                   {issues.map((issue) => {
                     const pStyle = getPriorityStyle(issue.priority);
                     const sStyle = getStatusStyle(issue.status);
+                    const isFinished =
+                      issue.status === 'COMPLETED' || issue.status === 'RESOLVED';
+
                     return (
                       <tr key={issue.id} style={styles.tr}>
                         <td style={{ ...styles.td, fontWeight: 700, color: '#0f172a' }}>
@@ -350,14 +399,25 @@ export default function TechnicianDashboard() {
                           </span>
                         </td>
                         <td style={{ ...styles.td, textAlign: 'right' }}>
-                          <button
-                            onClick={() => handleViewIntelligence(issue.id)}
-                            disabled={intelLoadingId === issue.id}
-                            style={styles.actionBtn}
-                          >
-                            <Sparkles size={14} />
-                            {intelLoadingId === issue.id ? 'Loading...' : 'Intelligence'}
-                          </button>
+                          <div style={styles.actionGroup}>
+                            <button
+                              onClick={() => handleViewIntelligence(issue.id)}
+                              disabled={intelLoadingId === issue.id}
+                              style={styles.actionBtn}
+                            >
+                              <Sparkles size={14} />
+                              {intelLoadingId === issue.id ? 'Loading...' : 'Intelligence'}
+                            </button>
+                            {!isFinished && (
+                              <button
+                                onClick={() => openUpdateModal(issue)}
+                                style={styles.updateBtn}
+                              >
+                                <MessageSquarePlus size={14} />
+                                Submit Update
+                              </button>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     );
@@ -368,6 +428,64 @@ export default function TechnicianDashboard() {
           )}
         </section>
       </main>
+
+      {/* Work Status Comment Modal */}
+      {selectedIssueForUpdate && (
+        <div style={styles.modalOverlay} onClick={closeUpdateModal}>
+          <div style={styles.modalCard} onClick={(e) => e.stopPropagation()}>
+            <div style={styles.modalHeader}>
+              <div>
+                <h3 style={styles.modalTitle}>
+                  Work Update — Issue #{selectedIssueForUpdate.id}
+                </h3>
+                <p style={styles.modalSub}>
+                  Send your status comment directly to the Coordinator for review.
+                </p>
+              </div>
+              <button onClick={closeUpdateModal} style={styles.modalCloseIcon}>
+                <X size={18} />
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmitUpdate}>
+              <label style={styles.textareaLabel}>
+                Is the work completed or not? Add details:
+              </label>
+              <textarea
+                rows={4}
+                placeholder="e.g., Work is done — replaced the leaking valve and tested pressure. / Work not done — waiting for replacement pipe."
+                value={repairNotes}
+                onChange={(e) => setRepairNotes(e.target.value)}
+                style={styles.textarea}
+                autoFocus
+              />
+
+              {submitError && (
+                <p style={styles.modalError}>{submitError}</p>
+              )}
+
+              <div style={styles.modalActions}>
+                <button
+                  type="button"
+                  onClick={closeUpdateModal}
+                  style={styles.cancelBtn}
+                  disabled={submitting}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  style={styles.submitBtn}
+                  disabled={submitting}
+                >
+                  <Send size={14} />
+                  {submitting ? 'Sending...' : 'Send to Coordinator'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -375,6 +493,7 @@ export default function TechnicianDashboard() {
 const styles = {
   loadingScreen: {
     minHeight: '100vh',
+    width: '100%',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
@@ -394,6 +513,7 @@ const styles = {
     margin: 0,
   },
   page: {
+    width: '100%',
     minHeight: '100vh',
     backgroundColor: '#f1f5f9',
     fontFamily: 'Inter, system-ui, -apple-system, sans-serif',
@@ -401,16 +521,17 @@ const styles = {
     paddingBottom: '3rem',
   },
   navbar: {
+    width: '100%',
     background: 'linear-gradient(135deg, #0f172a 0%, #0c4a6e 100%)',
-    padding: '1rem 1.5rem',
+    padding: '1rem 0',
     boxShadow: '0 4px 20px rgba(15, 23, 42, 0.15)',
     position: 'sticky',
     top: 0,
     zIndex: 10,
   },
   navInner: {
-    maxWidth: '1200px',
-    margin: '0 auto',
+    width: '100%',
+    padding: '0 2rem',
     display: 'flex',
     justifyContent: 'space-between',
     alignItems: 'center',
@@ -491,9 +612,8 @@ const styles = {
     boxShadow: '0 2px 6px rgba(220, 38, 38, 0.3)',
   },
   main: {
-    maxWidth: '1200px',
-    margin: '0 auto',
-    padding: '1.75rem 1.5rem 0',
+    width: '100%',
+    padding: '1.75rem 2rem 0',
   },
   heroBanner: {
     marginBottom: '1.5rem',
@@ -510,18 +630,18 @@ const styles = {
     fontSize: '0.95rem',
     color: '#64748b',
   },
-  errorBox: {
+  successBox: {
     display: 'flex',
     alignItems: 'center',
     gap: '0.6rem',
-    backgroundColor: '#fef2f2',
-    border: '1px solid #fecaca',
-    color: '#b91c1c',
+    backgroundColor: '#ecfdf5',
+    border: '1px solid #a7f3d0',
+    color: '#047857',
     padding: '0.85rem 1rem',
     borderRadius: '10px',
     marginBottom: '1.5rem',
     fontSize: '0.9rem',
-    fontWeight: 500,
+    fontWeight: 600,
   },
   statsGrid: {
     display: 'grid',
@@ -747,6 +867,12 @@ const styles = {
     fontSize: '0.75rem',
     fontWeight: 700,
   },
+  actionGroup: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: '0.5rem',
+    justifyContent: 'flex-end',
+  },
   actionBtn: {
     display: 'inline-flex',
     alignItems: 'center',
@@ -760,5 +886,116 @@ const styles = {
     fontSize: '0.8rem',
     fontWeight: 600,
     boxShadow: '0 2px 6px rgba(2, 132, 199, 0.25)',
+  },
+  updateBtn: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: '0.35rem',
+    padding: '0.45rem 0.85rem',
+    background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+    color: '#ffffff',
+    border: 'none',
+    borderRadius: '8px',
+    cursor: 'pointer',
+    fontSize: '0.8rem',
+    fontWeight: 600,
+    boxShadow: '0 2px 6px rgba(16, 185, 129, 0.25)',
+  },
+  modalOverlay: {
+    position: 'fixed',
+    inset: 0,
+    backgroundColor: 'rgba(15, 23, 42, 0.55)',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 50,
+    padding: '1rem',
+  },
+  modalCard: {
+    backgroundColor: '#ffffff',
+    borderRadius: '14px',
+    width: '100%',
+    maxWidth: '480px',
+    padding: '1.5rem',
+    boxShadow: '0 20px 45px rgba(15, 23, 42, 0.25)',
+  },
+  modalHeader: {
+    display: 'flex',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    marginBottom: '1rem',
+  },
+  modalTitle: {
+    margin: 0,
+    fontSize: '1.15rem',
+    fontWeight: 800,
+    color: '#0f172a',
+  },
+  modalSub: {
+    margin: '0.25rem 0 0',
+    fontSize: '0.85rem',
+    color: '#64748b',
+  },
+  modalCloseIcon: {
+    border: 'none',
+    background: 'transparent',
+    color: '#64748b',
+    cursor: 'pointer',
+    padding: '0.25rem',
+  },
+  textareaLabel: {
+    display: 'block',
+    fontSize: '0.85rem',
+    fontWeight: 600,
+    color: '#334155',
+    marginBottom: '0.5rem',
+  },
+  textarea: {
+    width: '100%',
+    boxSizing: 'border-box',
+    borderRadius: '10px',
+    border: '1px solid #cbd5e1',
+    padding: '0.75rem 0.9rem',
+    fontSize: '0.9rem',
+    fontFamily: 'inherit',
+    color: '#0f172a',
+    outline: 'none',
+    resize: 'vertical',
+  },
+  modalError: {
+    margin: '0.5rem 0 0',
+    fontSize: '0.83rem',
+    color: '#dc2626',
+    fontWeight: 500,
+  },
+  modalActions: {
+    display: 'flex',
+    justifyContent: 'flex-end',
+    gap: '0.6rem',
+    marginTop: '1.25rem',
+  },
+  cancelBtn: {
+    padding: '0.5rem 1rem',
+    borderRadius: '8px',
+    border: '1px solid #cbd5e1',
+    backgroundColor: '#ffffff',
+    color: '#475569',
+    fontSize: '0.85rem',
+    fontWeight: 600,
+    cursor: 'pointer',
+  },
+  submitBtn: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: '0.4rem',
+    padding: '0.5rem 1.1rem',
+    borderRadius: '8px',
+    border: 'none',
+    background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+    color: '#ffffff',
+    fontSize: '0.85rem',
+    fontWeight: 600,
+    cursor: 'pointer',
+    boxShadow: '0 2px 6px rgba(16, 185, 129, 0.3)',
   },
 };
