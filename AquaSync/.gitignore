@@ -32,6 +32,28 @@ build/
 ### VS Code ###
 .vscode/
 
-### Uploaded test files ###
+### Uploaded files & temp artifacts ###
 uploads/
-src/main/resources/application.properties 
+test_tmp_upload.png
+
+### Secrets & local configuration ###
+src/main/resources/application.properties
+src/main/resources/application-local.properties
+src/main/resources/application-dev.properties
+src/main/resources/application-prod.properties
+!src/main/resources/application-example.properties
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.jks
+credentials*.json
+
+### Frontend ###
+frontend/node_modules/
+frontend/dist/
+frontend/.env
+frontend/.env.*
+!frontend/.env.example

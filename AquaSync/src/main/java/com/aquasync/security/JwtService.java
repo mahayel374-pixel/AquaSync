@@ -4,6 +4,7 @@ import com.aquasync.entity.User;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
+import jakarta.annotation.PostConstruct;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -14,11 +15,26 @@ import java.util.Date;
 @Service
 public class JwtService {
 
-    @Value("${app.jwt.secret:AquaSyncSuperSecretKeyForJwtAuthentication2026Minimum32Chars}")
+    private static final int MIN_SECRET_BYTES = 32;
+
+    @Value("${app.jwt.secret:}")
     private String jwtSecret;
 
     @Value("${app.jwt.expiration-ms:86400000}")
     private long jwtExpirationMs;
+
+    @PostConstruct
+    void validateSecret() {
+        if (jwtSecret == null || jwtSecret.isBlank()) {
+            throw new IllegalStateException(
+                    "JWT secret is missing. Set the APP_JWT_SECRET environment variable (or app.jwt.secret property) with at least 32 characters.");
+        }
+        int byteLength = jwtSecret.getBytes(StandardCharsets.UTF_8).length;
+        if (byteLength < MIN_SECRET_BYTES) {
+            throw new IllegalStateException(
+                    "JWT secret is too short (" + byteLength + " bytes). Provide at least " + MIN_SECRET_BYTES + " bytes.");
+        }
+    }
 
     private SecretKey getSigningKey() {
         return Keys.hmacShaKeyFor(jwtSecret.getBytes(StandardCharsets.UTF_8));
@@ -56,7 +72,6 @@ public class JwtService {
         try {
             return extractAllClaims(token).getExpiration().after(new Date());
         } catch (Exception e) {
-            e.printStackTrace();
             return false;
         }
     }

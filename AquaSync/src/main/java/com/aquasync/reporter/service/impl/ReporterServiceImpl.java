@@ -1,12 +1,16 @@
 package com.aquasync.reporter.service.impl;
 
+import com.aquasync.entity.AffectedZone;
+import com.aquasync.entity.EstimatedSeverity;
 import com.aquasync.entity.Feedback;
 import com.aquasync.entity.IssueEvent;
 import com.aquasync.entity.IssueMedia;
 import com.aquasync.entity.IssueStatus;
 import com.aquasync.entity.Priority;
+import com.aquasync.entity.Role;
 import com.aquasync.entity.User;
 import com.aquasync.entity.WaterIssue;
+import com.aquasync.entity.WorkOrder;
 import com.aquasync.reporter.dto.CreateIssueRequest;
 import com.aquasync.reporter.dto.FeedbackRequest;
 import com.aquasync.reporter.dto.IssueResponse;
@@ -18,7 +22,11 @@ import com.aquasync.repository.IssueEventRepository;
 import com.aquasync.repository.IssueMediaRepository;
 import com.aquasync.repository.UserRepository;
 import com.aquasync.repository.WaterIssueRepository;
+import com.aquasync.repository.WorkOrderRepository;
+import com.aquasync.service.NotificationService;
+import com.aquasync.service.WaterIssueService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -29,7 +37,10 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -37,31 +48,72 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class ReporterServiceImpl implements ReporterService {
 
+    private static final Set<String> ALLOWED_EXTENSIONS = Set.of("jpg", "jpeg", "png", "webp", "gif");
+
     private final WaterIssueRepository waterIssueRepository;
     private final UserRepository userRepository;
     private final IssueEventRepository issueEventRepository;
     private final IssueMediaRepository issueMediaRepository;
     private final FeedbackRepository feedbackRepository;
+    private final WorkOrderRepository workOrderRepository;
+    private final WaterIssueService waterIssueService;
+    private final NotificationService notificationService;
 
     @Override
     @Transactional
     public IssueResponse createIssue(CreateIssueRequest request, String userEmail) {
         User reporter = userRepository.findByEmail(userEmail)
-                .orElseThrow(() -> new RuntimeException("User not found: " + userEmail));
+                .orElseThrow(() -> new IllegalArgumentException("User not found: " + userEmail));
 
-        Priority finalPriority = request.getPriority() != null ? request.getPriority() : Priority.MEDIUM;
+        if (Boolean.TRUE.equals(reporter.getAccountFrozen())) {
+            throw new AccessDeniedException("Your account is currently frozen and cannot submit new reports.");
+        }
+
+        // Derive EstimatedSeverity from request.estimatedSeverity (preferred) or legacy priority hint
+        EstimatedSeverity severity = request.getEstimatedSeverity();
+        if (severity == null && request.getPriority() != null) {
+            severity = switch (request.getPriority()) {
+                case CRITICAL, HIGH -> EstimatedSeverity.MAJOR;
+                case MEDIUM -> EstimatedSeverity.MODERATE;
+                case LOW -> EstimatedSeverity.MINOR;
+            };
+        }
+        if (severity == null) {
+            severity = EstimatedSeverity.MODERATE;
+        }
+
+        AffectedZone zone = request.getAffectedZone() != null
+                ? request.getAffectedZone()
+                : AffectedZone.RESIDENTIAL_STREET;
+
+        boolean nearCritical = Boolean.TRUE.equals(request.getNearCriticalFacility());
+
+        // Compute priority server-side (never blindly trust client-supplied priority)
+        int score = waterIssueService.calculatePriorityScore(severity, zone, nearCritical);
+        Priority computedPriority = waterIssueService.determinePriority(score);
+
+        int affectedCount = request.getAffectedCount() != null
+                ? request.getAffectedCount()
+                : zone.getBaselinePeople();
 
         WaterIssue issue = WaterIssue.builder()
                 .reporter(reporter)
                 .category(request.getCategory())
-                .description(request.getDescription())
+                .description(request.getDescription().trim())
                 .latitude(request.getLatitude())
                 .longitude(request.getLongitude())
-                .address(request.getAddress())
-                .affectedFacility(request.getAffectedFacility())
-                .affectedCount(request.getAffectedCount() != null ? request.getAffectedCount() : 1)
-                .priority(finalPriority)
+                .address(request.getAddress().trim())
+                .affectedFacility(request.getAffectedFacility() != null ? request.getAffectedFacility() : zone.name())
+                .estimatedSeverity(severity)
+                .affectedZone(zone)
+                .nearCriticalFacility(nearCritical)
+                .criticalFacilityType(nearCritical ? request.getCriticalFacilityType() : null)
+                .declarationAccepted(Boolean.TRUE.equals(request.getDeclarationAccepted()))
+                .affectedCount(affectedCount)
+                .priorityScore(score)
+                .priority(computedPriority)
                 .status(IssueStatus.OPEN)
+                .markedFake(false)
                 .observedAt(request.getObservedAt() != null ? request.getObservedAt() : LocalDateTime.now())
                 .build();
 
@@ -70,7 +122,7 @@ public class ReporterServiceImpl implements ReporterService {
         if (request.getFileUrl() != null && !request.getFileUrl().isBlank()) {
             IssueMedia media = IssueMedia.builder()
                     .issue(saved)
-                    .fileUrl(request.getFileUrl())
+                    .fileUrl(request.getFileUrl().trim())
                     .mediaType("BEFORE_PHOTO")
                     .build();
             issueMediaRepository.save(media);
@@ -81,9 +133,18 @@ public class ReporterServiceImpl implements ReporterService {
                 .actor(reporter)
                 .oldStatus(null)
                 .newStatus(IssueStatus.OPEN)
-                .note("Issue reported by resident")
+                .note("Issue reported by resident (" + reporter.getName() + "). Computed priority: "
+                        + computedPriority + " (score " + score + ").")
                 .build();
         issueEventRepository.save(event);
+
+        notificationService.notifyRole(
+                Role.COORDINATOR,
+                saved,
+                "New Water-Loss Report #" + saved.getId(),
+                saved.getCategory() + " reported at " + saved.getAddress() + " [" + computedPriority + "].",
+                "ISSUE_CREATED"
+        );
 
         return mapToResponse(saved);
     }
@@ -92,32 +153,41 @@ public class ReporterServiceImpl implements ReporterService {
     @Transactional
     public IssueResponse uploadIssuePhoto(Long issueId, MultipartFile file, String userEmail) {
         if (file == null || file.isEmpty()) {
-            throw new RuntimeException("Please select an image file to upload");
+            throw new IllegalArgumentException("Please select an image file to upload");
+        }
+
+        String contentType = file.getContentType();
+        if (contentType == null || !contentType.toLowerCase().startsWith("image/")) {
+            throw new IllegalArgumentException("Only image files (JPG, PNG, WEBP, GIF) are allowed.");
         }
 
         WaterIssue issue = waterIssueRepository.findById(issueId)
-                .orElseThrow(() -> new RuntimeException("Issue not found: " + issueId));
+                .orElseThrow(() -> new IllegalArgumentException("Issue not found: " + issueId));
 
         if (!issue.getReporter().getEmail().equals(userEmail)) {
-            throw new RuntimeException("You are not authorized to upload photos for this issue");
+            throw new AccessDeniedException("You are not authorized to upload photos for this issue");
         }
 
         try {
-            // 1. Extract GPS coordinates from photo EXIF metadata
             PhotoMetaData meta = ExifUtils.extractMetadata(file);
-            boolean updatedFromExif = false;
+            boolean updated = false;
 
-            if (meta.getLatitude() != null && meta.getLongitude() != null) {
-                issue.setLatitude(meta.getLatitude());
-                issue.setLongitude(meta.getLongitude());
-                updatedFromExif = true;
+            if (meta.getObservedAt() != null) {
+                issue.setPhotoCapturedAt(meta.getObservedAt());
+                updated = true;
             }
-
-            if (updatedFromExif) {
+            if (meta.getLatitude() != null && meta.getLongitude() != null) {
+                // Keep reporter's selected coordinates if already set, otherwise fill from EXIF
+                if (issue.getLatitude() == null || issue.getLongitude() == null) {
+                    issue.setLatitude(meta.getLatitude());
+                    issue.setLongitude(meta.getLongitude());
+                    updated = true;
+                }
+            }
+            if (updated) {
                 issue = waterIssueRepository.save(issue);
             }
 
-            // 2. Save image file to local uploads/ folder
             Path uploadDir = Paths.get("uploads");
             if (!Files.exists(uploadDir)) {
                 Files.createDirectories(uploadDir);
@@ -127,13 +197,18 @@ public class ReporterServiceImpl implements ReporterService {
             String safeName = (originalFilename != null)
                     ? originalFilename.replaceAll("[^a-zA-Z0-9._-]", "_")
                     : "photo.jpg";
+            int dotIdx = safeName.lastIndexOf('.');
+            String ext = dotIdx >= 0 ? safeName.substring(dotIdx + 1).toLowerCase() : "jpg";
+            if (!ALLOWED_EXTENSIONS.contains(ext)) {
+                ext = "jpg";
+                safeName = safeName + ".jpg";
+            }
             String fileName = UUID.randomUUID() + "_" + safeName;
 
             Path filePath = uploadDir.resolve(fileName);
             Files.copy(file.getInputStream(), filePath, StandardCopyOption.REPLACE_EXISTING);
 
-            // 3. Convert to accessible URL and save in issue_media table
-            String fileUrl = "http://localhost:8080/uploads/" + fileName;
+            String fileUrl = "/uploads/" + fileName;
 
             IssueMedia media = IssueMedia.builder()
                     .issue(issue)
@@ -149,23 +224,33 @@ public class ReporterServiceImpl implements ReporterService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<IssueResponse> getMyIssues(String userEmail) {
         User reporter = userRepository.findByEmail(userEmail)
-                .orElseThrow(() -> new RuntimeException("User not found: " + userEmail));
+                .orElseThrow(() -> new IllegalArgumentException("User not found: " + userEmail));
 
-        return waterIssueRepository.findByReporterId(reporter.getId())
+        return waterIssueRepository.findByReporterIdOrderByCreatedAtDesc(reporter.getId())
                 .stream()
                 .map(this::mapToResponse)
                 .collect(Collectors.toList());
     }
 
     @Override
+    @Transactional(readOnly = true)
     public IssueResponse getIssueById(Long issueId, String userEmail) {
-        WaterIssue issue = waterIssueRepository.findById(issueId)
-                .orElseThrow(() -> new RuntimeException("Issue not found: " + issueId));
+        User user = userRepository.findByEmail(userEmail)
+                .orElseThrow(() -> new IllegalArgumentException("User not found: " + userEmail));
 
-        if (!issue.getReporter().getEmail().equals(userEmail)) {
-            throw new RuntimeException("You are not authorized to view this issue");
+        WaterIssue issue = waterIssueRepository.findById(issueId)
+                .orElseThrow(() -> new IllegalArgumentException("Issue not found: " + issueId));
+
+        boolean isOwner = issue.getReporter().getId().equals(user.getId());
+        boolean isStaff = user.getRole() == Role.COORDINATOR
+                || user.getRole() == Role.TECHNICIAN
+                || user.getRole() == Role.ADMIN;
+
+        if (!isOwner && !isStaff) {
+            throw new AccessDeniedException("You are not authorized to view this issue");
         }
 
         return mapToResponse(issue);
@@ -175,27 +260,74 @@ public class ReporterServiceImpl implements ReporterService {
     @Transactional
     public String submitFeedback(Long issueId, FeedbackRequest request, String userEmail) {
         User reporter = userRepository.findByEmail(userEmail)
-                .orElseThrow(() -> new RuntimeException("User not found: " + userEmail));
+                .orElseThrow(() -> new IllegalArgumentException("User not found: " + userEmail));
 
         WaterIssue issue = waterIssueRepository.findById(issueId)
-                .orElseThrow(() -> new RuntimeException("Issue not found: " + issueId));
+                .orElseThrow(() -> new IllegalArgumentException("Issue not found: " + issueId));
 
         if (!issue.getReporter().getId().equals(reporter.getId())) {
-            throw new RuntimeException("You can only submit feedback for your own issues");
+            throw new AccessDeniedException("You can only submit feedback for your own issues");
+        }
+
+        if (issue.getStatus() != IssueStatus.RESOLVED) {
+            throw new IllegalStateException("Feedback can only be submitted after an issue is resolved.");
+        }
+
+        if (feedbackRepository.existsByIssueIdAndReporterId(issueId, reporter.getId())) {
+            throw new IllegalStateException("You have already submitted feedback for this issue.");
         }
 
         Feedback feedback = Feedback.builder()
                 .issue(issue)
                 .reporter(reporter)
                 .rating(request.getRating())
-                .comment(request.getComment())
+                .comment(request.getComment() != null ? request.getComment().trim() : null)
                 .build();
         feedbackRepository.save(feedback);
+
+        issueEventRepository.save(IssueEvent.builder()
+                .issue(issue)
+                .actor(reporter)
+                .oldStatus(issue.getStatus())
+                .newStatus(issue.getStatus())
+                .note("Reporter submitted feedback: " + request.getRating() + "/5 stars"
+                        + (request.getComment() != null && !request.getComment().isBlank()
+                        ? " - \"" + request.getComment().trim() + "\"" : ""))
+                .build());
+
+        notificationService.notifyRole(
+                Role.COORDINATOR,
+                issue,
+                "Feedback Received for Issue #" + issue.getId(),
+                reporter.getName() + " rated resolution " + request.getRating() + "/5.",
+                "FEEDBACK"
+        );
 
         return "Feedback submitted successfully";
     }
 
     private IssueResponse mapToResponse(WaterIssue issue) {
+        List<IssueMedia> mediaEntities = issueMediaRepository.findByIssueId(issue.getId());
+        List<Map<String, Object>> mediaList = mediaEntities.stream().map(m -> {
+            Map<String, Object> map = new HashMap<>();
+            map.put("id", m.getId());
+            map.put("fileUrl", m.getFileUrl());
+            map.put("mediaType", m.getMediaType());
+            map.put("uploadedAt", m.getUploadedAt());
+            return map;
+        }).toList();
+
+        String firstBeforePhoto = mediaEntities.stream()
+                .filter(m -> "BEFORE_PHOTO".equalsIgnoreCase(m.getMediaType()))
+                .map(IssueMedia::getFileUrl)
+                .findFirst()
+                .orElse(mediaEntities.isEmpty() ? null : mediaEntities.get(0).getFileUrl());
+
+        boolean hasFeedback = issue.getReporter() != null
+                && feedbackRepository.existsByIssueIdAndReporterId(issue.getId(), issue.getReporter().getId());
+
+        WorkOrder wo = workOrderRepository.findByIssueId(issue.getId()).orElse(null);
+
         return IssueResponse.builder()
                 .id(issue.getId())
                 .category(issue.getCategory())
@@ -207,11 +339,24 @@ public class ReporterServiceImpl implements ReporterService {
                 .priority(issue.getPriority())
                 .priorityScore(issue.getPriorityScore())
                 .status(issue.getStatus())
+                .estimatedSeverity(issue.getEstimatedSeverity())
+                .affectedZone(issue.getAffectedZone())
+                .nearCriticalFacility(issue.getNearCriticalFacility())
+                .criticalFacilityType(issue.getCriticalFacilityType())
+                .declarationAccepted(issue.getDeclarationAccepted())
+                .markedFake(issue.getMarkedFake())
+                .duplicateOfId(issue.getDuplicateOf() != null ? issue.getDuplicateOf().getId() : null)
                 .affectedCount(issue.getAffectedCount())
                 .reopenCount(issue.getReopenCount())
                 .observedAt(issue.getObservedAt())
+                .photoCapturedAt(issue.getPhotoCapturedAt())
                 .createdAt(issue.getCreatedAt())
                 .updatedAt(issue.getUpdatedAt())
+                .photoUrl(firstBeforePhoto)
+                .media(mediaList)
+                .hasFeedback(hasFeedback)
+                .assignedTechnicianName(wo != null && wo.getTechnician() != null ? wo.getTechnician().getName() : null)
+                .dueAt(wo != null ? wo.getDueAt() : null)
                 .build();
     }
 }

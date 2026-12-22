@@ -8,11 +8,13 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/reporter/issues")
@@ -22,6 +24,7 @@ public class ReporterController {
     private final ReporterService reporterService;
 
     @PostMapping
+    @PreAuthorize("hasRole('REPORTER')")
     public ResponseEntity<IssueResponse> createIssue(
             @Valid @RequestBody CreateIssueRequest request,
             Authentication authentication) {
@@ -30,6 +33,7 @@ public class ReporterController {
     }
 
     @PostMapping("/{id}/upload-photo")
+    @PreAuthorize("hasRole('REPORTER')")
     public ResponseEntity<IssueResponse> uploadPhoto(
             @PathVariable Long id,
             @RequestParam("file") MultipartFile file,
@@ -39,6 +43,7 @@ public class ReporterController {
     }
 
     @GetMapping({"", "/my"})
+    @PreAuthorize("hasRole('REPORTER')")
     public ResponseEntity<List<IssueResponse>> getMyIssues(Authentication authentication) {
         return ResponseEntity.ok(reporterService.getMyIssues(authentication.getName()));
     }
@@ -51,10 +56,12 @@ public class ReporterController {
     }
 
     @PostMapping("/{id}/feedback")
-    public ResponseEntity<String> submitFeedback(
+    @PreAuthorize("hasRole('REPORTER')")
+    public ResponseEntity<Map<String, Object>> submitFeedback(
             @PathVariable Long id,
             @Valid @RequestBody FeedbackRequest request,
             Authentication authentication) {
-        return ResponseEntity.ok(reporterService.submitFeedback(id, request, authentication.getName()));
+        String message = reporterService.submitFeedback(id, request, authentication.getName());
+        return ResponseEntity.status(HttpStatus.CREATED).body(Map.of("message", message));
     }
 }

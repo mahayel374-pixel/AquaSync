@@ -40,4 +40,24 @@ public interface WaterIssueRepository extends JpaRepository<WaterIssue, Long> {
     List<WaterIssue> findAllByOrderByPriorityScoreDesc();
     List<WaterIssue> findByAddressContainingIgnoreCaseAndCategoryAndStatusOrderByPriorityScoreDesc(
             String address, IssueCategory category, IssueStatus status);
+
+    @Query("""
+        SELECT w FROM WaterIssue w
+        WHERE (:q IS NULL OR :q = '' OR
+               LOWER(w.address) LIKE LOWER(CONCAT('%', :q, '%')) OR
+               LOWER(w.description) LIKE LOWER(CONCAT('%', :q, '%')) OR
+               CAST(w.id AS string) LIKE CONCAT('%', :q, '%'))
+          AND (:category IS NULL OR w.category = :category)
+          AND (:status IS NULL OR w.status = :status)
+          AND (:priority IS NULL OR w.priority = :priority)
+          AND (:markedFake IS NULL OR w.markedFake = :markedFake)
+    """)
+    Page<WaterIssue> searchIssues(
+            @Param("q") String q,
+            @Param("category") IssueCategory category,
+            @Param("status") IssueStatus status,
+            @Param("priority") com.aquasync.entity.Priority priority,
+            @Param("markedFake") Boolean markedFake,
+            Pageable pageable
+    );
 }

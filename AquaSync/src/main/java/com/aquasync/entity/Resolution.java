@@ -1,5 +1,6 @@
 package com.aquasync.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.persistence.*;
 import lombok.*;
 import java.time.LocalDateTime;
@@ -18,6 +19,7 @@ public class Resolution {
 
     @OneToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "work_order_id", nullable = false, unique = true)
+    @JsonIgnoreProperties({"hibernateLazyInitializer", "handler"})
     private WorkOrder workOrder;
 
     @Column(nullable = false, length = 1000)

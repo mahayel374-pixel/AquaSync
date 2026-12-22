@@ -14,4 +14,6 @@ public interface WorkOrderRepository extends JpaRepository<WorkOrder, Long> {
     long countByTechnicianId(Long technicianId);
     long countByTechnicianIdAndIssueStatus(Long technicianId, IssueStatus status);
     boolean existsByTechnicianIdAndIssueStatusIn(Long technicianId, List<IssueStatus> activeStatuses);
+    boolean existsByIssueId(Long issueId);
+    long countByStatusIn(List<IssueStatus> statuses);
 }

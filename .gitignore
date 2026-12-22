@@ -1,4 +1,4 @@
-# Logs
+﻿# Logs
 logs
 *.log
 npm-debug.log*
@@ -7,10 +7,34 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
-node_modules
-dist
-dist-ssr
+# Dependencies & build outputs
+node_modules/
+dist/
+dist-ssr/
+target/
+build/
 *.local
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+application.properties
+**/src/main/resources/application.properties
+**/src/main/resources/application-local.properties
+**/src/main/resources/application-dev.properties
+**/src/main/resources/application-prod.properties
+!**/src/main/resources/application-example.properties
+*.pem
+*.key
+*.p12
+*.jks
+credentials*.json
+
+# Uploads & temp files
+uploads/
+**/uploads/
+test_tmp_upload.png
 
 # Editor directories and files
 .vscode/*
