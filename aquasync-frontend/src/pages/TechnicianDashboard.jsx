@@ -14,6 +14,7 @@ import {
   CalendarClock,
   Waves,
   LogOut,
+  Search,
   MessageSquarePlus,
   Send,
 } from 'lucide-react';
@@ -131,6 +132,18 @@ export default function TechnicianDashboard({ user, onLogout }) {
     }
   };
 
+  const filteredIssues = issues.filter((issue) => {
+    const q = search.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      String(issue.id).includes(q) ||
+      issue.category?.toLowerCase().includes(q) ||
+      issue.address?.toLowerCase().includes(q) ||
+      issue.priority?.toLowerCase().includes(q) ||
+      issue.status?.toLowerCase().includes(q)
+    );
+  });
+
   const getPriorityStyle = (priority) => {
     switch (priority) {
       case 'CRITICAL':
@@ -184,10 +197,6 @@ export default function TechnicianDashboard({ user, onLogout }) {
           </div>
 
           <div style={styles.navRight}>
-            <span style={styles.livePill}>
-              <span style={styles.liveDot} />
-              Live · Synced
-            </span>
             <ProfileMenu user={user} />
             <button
               onClick={() => fetchDashboard(true)}
@@ -224,8 +233,13 @@ export default function TechnicianDashboard({ user, onLogout }) {
 
         {submitSuccess && (
           <div style={styles.successBox}>
-            <CheckCircle2 size={18} />
-            <span>{submitSuccess}</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+              <CheckCircle2 size={18} />
+              <span>{submitSuccess}</span>
+            </div>
+            <button onClick={() => setSubmitSuccess('')} style={styles.alertClose}>
+              <X size={16} />
+            </button>
           </div>
         )}
 
@@ -614,24 +628,6 @@ const styles = {
     alignItems: 'center',
     gap: '0.75rem',
     flexWrap: 'wrap',
-  },
-  livePill: {
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: '6px',
-    fontSize: '0.76rem',
-    fontWeight: 600,
-    color: '#d1fae5',
-    backgroundColor: 'rgba(16, 185, 129, 0.14)',
-    border: '1px solid rgba(16, 185, 129, 0.35)',
-    padding: '5px 10px',
-    borderRadius: '999px',
-  },
-  liveDot: {
-    width: '7px',
-    height: '7px',
-    borderRadius: '50%',
-    backgroundColor: '#34d399',
   },
   refreshBtn: {
     display: 'inline-flex',
